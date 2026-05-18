@@ -1,0 +1,382 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace TP7_ArbolBinario
+{
+    public struct NodoStruct
+    {
+        public int Valor;
+        public int Izquierdo; 
+        public int Derecho;  
+
+        public Nodo(int valor)
+        {
+            Valor = valor;
+            Izquierdo = -1;
+            Derecho = -1;
+        }
+    }
+
+    class Program
+    {
+        private const string ArchivoDatos = "numeros_aleatorios.txt";
+        private const string PrefijoResultado = "resultado_";
+
+        // Pool de memoria estático para simular los nodos enlazados del TP 8
+        private static Nodo[] ArbolMemoria = new Nodo[2000];
+        private static int SiguienteIndiceLibre = 0;
+
+        static void Main(string[] args)
+        {
+            int[] arregloNumeros = null;
+            int raizArbol = -1; // Ahora la raíz es un índice entero (-1 significa vacío)
+            bool salir = false;
+
+            while (!salir)
+            {
+                MostrarMenu();
+                int opcion = LeerEntero();
+
+                switch (opcion)
+                {
+                    case 1:
+                        GenerarArchivoAleatorio();
+                        break;
+                    case 2:
+                        arregloNumeros = CargarYOrdenarDatos();
+                        if (arregloNumeros != null)
+                        {
+                            // Reiniciamos el pool de memoria antes de construir
+                            SiguienteIndiceLibre = 0;
+                            raizArbol = ConstruirArbolBalanceado(arregloNumeros, 0, arregloNumeros.Length - 1);
+                            Console.WriteLine("¡Árbol binario construido con éxito desde el centro del array!");
+                        }
+                        break;
+                    case 3:
+                        EjecutarBusqueda(raizArbol);
+                        break;
+                    case 4:
+                        ExportarArbolPorNiveles(raizArbol);
+                        break;
+                    case 5:
+                        // --- TP 8: OPERACIÓN INSERTAR NODO ---
+                        Console.Write("Ingrese el número entero a insertar: ");
+                        int numeroInsertar = LeerEntero();
+                        raizArbol = InsertarNodo(raizArbol, numeroInsertar);
+                        Console.WriteLine($"Número {numeroInsertar} insertado correctamente.");
+                        break;
+                    case 6:
+                        // --- TP 8: OPERACIÓN ELIMINAR NODO ---
+                        Console.Write("Ingrese el número entero a eliminar: ");
+                        int numeroEliminar = LeerEntero();
+                        raizArbol = EliminarNodo(raizArbol, numeroEliminar);
+                        break;
+                    case 7:
+                        // --- TP 8: OPERACIÓN MOSTRAR RECORRIDOS ---
+                        MostrarRecorridos(raizArbol);
+                        break;
+                    case 8:
+                        Console.WriteLine("Saliendo del programa...");
+                        salir = true;
+                        break;
+                    default:
+                        Console.WriteLine("Opción inválida. Intente nuevamente.");
+                        break;
+                }
+            }
+        }
+
+        // --- MÉTODOS DEL MENÚ ---
+
+        static void MostrarMenu()
+        {
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("\n=== MENÚ DE CONTROL - TP 8 ===");
+            Console.ResetColor();
+            Console.WriteLine("1. Generar archivo aleatorio (.txt)");
+            Console.WriteLine("2. Cargar, ordenar (mayor a menor) y construir Árbol Binario");
+            Console.WriteLine("3. Buscar un número en el Árbol Binario");
+            Console.WriteLine("4. Exportar estructura del Árbol a nuevo .txt");
+            Console.WriteLine("5. Insertar Nuevo Nodo (TP 8)");
+            Console.WriteLine("6. Eliminar Nodo (TP 8)");
+            Console.WriteLine("7. Mostrar Recorridos en Profundidad (TP 8)");
+            Console.WriteLine("8. Salir");
+            Console.Write("Seleccione una opción: ");
+        }
+
+        static void GenerarArchivoAleatorio()
+        {
+            Random rand = new Random();
+            int cantidad = rand.Next(100, 501);
+            List<string> lineas = new List<string>();
+
+            for (int i = 0; i < cantidad; i++)
+            {
+                lineas.Add(rand.Next(1, 101).ToString());
+            }
+
+            File.WriteAllLines(ArchivoDatos, lineas);
+            Console.WriteLine($"Se ha generado '{ArchivoDatos}' con {cantidad} números (rango 1 a 100).");
+        }
+
+        static int[] CargarYOrdenarDatos()
+        {
+            if (!File.Exists(ArchivoDatos))
+            {
+                Console.WriteLine($"Error: Primero debes generar el archivo (Opción 1). No se encuentra '{ArchivoDatos}'.");
+                return null;
+            }
+
+            try
+            {
+                string[] lineas = File.ReadAllLines(ArchivoDatos);
+                int[] numeros = lineas.Select(int.Parse).ToArray();
+
+                for (int i = 0; i < numeros.Length - 1; i++)
+                {
+                    for (int j = 0; j < numeros.Length - 1 - i; j++)
+                    {
+                        if (numeros[j] < numeros[j + 1])
+                        {
+                            int temp = numeros[j];
+                            numeros[j] = numeros[j + 1];
+                            numeros[j + 1] = temp;
+                        }
+                    }
+                }
+
+                Console.WriteLine($"Se cargaron y ordenaron {numeros.Length} números de mayor a menor.");
+                return numeros;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Error al procesar el archivo: " + ex.Message);
+                return null;
+            }
+        }
+
+        static int ConstruirArbolBalanceado(int[] arr, int inicio, int fin)
+        {
+            if (inicio > fin) return -1;
+
+            int medio = inicio + (fin - inicio) / 2;
+            
+            int nuevoIdx = SiguienteIndiceLibre++;
+            ArbolMemoria[nuevoIdx] = new Nodo(arr[medio]);
+
+            ArbolMemoria[nuevoIdx].Izquierdo = ConstruirArbolBalanceado(arr, inicio, medio - 1);
+            ArbolMemoria[nuevoIdx].Derecho = ConstruirArbolBalanceado(arr, medio + 1, fin);
+
+            return nuevoIdx;
+        }
+
+        static void EjecutarBusqueda(int raiz)
+        {
+            if (raiz == -1)
+            {
+                Console.WriteLine("Error: El árbol está vacío. Primero debes cargar y construir el árbol (Opción 2).");
+                return;
+            }
+
+            Console.Write("Ingrese el número que desea buscar en el árbol: ");
+            int objetivo = LeerEntero();
+
+            int pasos = 0;
+            bool encontrado = BuscarEnArbol(raiz, objetivo, ref pasos);
+
+            if (encontrado)
+                Console.WriteLine($"¡Número {objetivo} ENCONTRADO! Pasos/comparaciones requeridas: {pasos}.");
+            else
+                Console.WriteLine($"El número {objetivo} NO existe en el árbol. Pasos realizados: {pasos}.");
+        }
+
+        static bool BuscarEnArbol(int nodoIdx, int objetivo, ref int pasos)
+        {
+            if (nodoIdx == -1) return false;
+
+            pasos++;
+            if (ArbolMemoria[nodoIdx].Valor == objetivo) return true;
+
+            if (objetivo > ArbolMemoria[nodoIdx].Valor)
+                return BuscarEnArbol(ArbolMemoria[nodoIdx].Izquierdo, objetivo, ref pasos);
+            else
+                return BuscarEnArbol(ArbolMemoria[nodoIdx].Derecho, objetivo, ref pasos);
+        }
+
+        static void ExportarArbolPorNiveles(int raiz)
+        {
+            if (raiz == -1)
+            {
+                Console.WriteLine("Error: No hay árbol construido para exportar. Ejecuta la Opción 2.");
+                return;
+            }
+
+            List<string> lineasResultado = new List<string>();
+            Queue<int> cola = new Queue<int>();
+            cola.Enqueue(raiz);
+
+            while (cola.Count > 0)
+            {
+                int nodosEnNivel = cola.Count;
+                List<string> valoresNivel = new List<string>();
+
+                for (int i = 0; i < nodosEnNivel; i++)
+                {
+                    int actualIdx = cola.Dequeue();
+
+                    if (actualIdx != -1)
+                    {
+                        valoresNivel.Add(ArbolMemoria[actualIdx].Valor.ToString());
+                        cola.Enqueue(ArbolMemoria[actualIdx].Izquierdo);
+                        cola.Enqueue(ArbolMemoria[actualIdx].Derecho);
+                    }
+                    else
+                    {
+                        valoresNivel.Add("X");
+                    }
+                }
+
+                if (valoresNivel.All(v => v == "X")) break;
+
+                lineasResultado.Add(string.Join("|", valoresNivel));
+            }
+
+            string nombreArchivoFinal = GenerarNombreAutoincremental();
+
+            File.WriteAllLines(nombreArchivoFinal, lineasResultado);
+            Console.WriteLine($"Estructura del árbol exportada exitosamente a '{nombreArchivoFinal}'.");
+        }
+
+        static string GenerarNombreAutoincremental()
+        {
+            int contador = 1;
+            string nombre;
+            do
+            {
+                nombre = $"{PrefijoResultado}{contador}.txt";
+                contador++;
+            } while (File.Exists(nombre));
+
+            return nombre;
+        }
+
+        // --- NUEVAS OPERACIONES DEL TP 8 ---
+
+        static int InsertarNodo(int nodoIdx, int valor)
+        {
+            if (nodoIdx == -1)
+            {
+                int nuevoIdx = SiguienteIndiceLibre++;
+                ArbolMemoria[nuevoIdx] = new Nodo(valor);
+                return nuevoIdx;
+            }
+
+            if (valor > ArbolMemoria[nodoIdx].Valor)
+            {
+                ArbolMemoria[nodoIdx].Izquierdo = InsertarNodo(ArbolMemoria[nodoIdx].Izquierdo, valor);
+            }
+            else
+            {
+                ArbolMemoria[nodoIdx].Derecho = InsertarNodo(ArbolMemoria[nodoIdx].Derecho, valor);
+            }
+
+            return nodoIdx;
+        }
+
+        static int EliminarNodo(int nodoIdx, int valor)
+        {
+            if (nodoIdx == -1)
+            {
+                Console.WriteLine($"El número {valor} no existe en el árbol.");
+                return -1;
+            }
+
+            if (valor > ArbolMemoria[nodoIdx].Valor)
+            {
+                ArbolMemoria[nodoIdx].Izquierdo = EliminarNodo(ArbolMemoria[nodoIdx].Izquierdo, valor);
+            }
+            else if (valor < ArbolMemoria[nodoIdx].Valor)
+            {
+                ArbolMemoria[nodoIdx].Derecho = EliminarNodo(ArbolMemoria[nodoIdx].Derecho, valor);
+            }
+            else
+            {
+                Console.WriteLine($"¡Número {valor} eliminado con éxito!");
+
+                if (ArbolMemoria[nodoIdx].Izquierdo == -1) return ArbolMemoria[nodoIdx].Derecho;
+                if (ArbolMemoria[nodoIdx].Derecho == -1) return ArbolMemoria[nodoIdx].Izquierdo;
+
+                int sucesorIdx = ArbolMemoria[nodoIdx].Izquierdo;
+                while (ArbolMemoria[sucesorIdx].Derecho != -1)
+                {
+                    sucesorIdx = ArbolMemoria[sucesorIdx].Derecho;
+                }
+
+                ArbolMemoria[nodoIdx].Valor = ArbolMemoria[sucesorIdx].Valor;
+                ArbolMemoria[nodoIdx].Izquierdo = EliminarNodo(ArbolMemoria[nodoIdx].Izquierdo, ArbolMemoria[sucesorIdx].Valor);
+            }
+
+            return nodoIdx;
+        }
+
+        static void MostrarRecorridos(int raiz)
+        {
+            if (raiz == -1)
+            {
+                Console.WriteLine("El árbol está vacío.");
+                return;
+            }
+
+            Console.Write("\nINORDER:   ");
+            Inorder(raiz);
+            Console.WriteLine();
+
+            Console.Write("PREORDER:  ");
+            Preorder(raiz);
+            Console.WriteLine();
+
+            Console.Write("POSTORDER: ");
+            Postorder(raiz);
+            Console.WriteLine();
+        }
+
+        static void Inorder(int nodoIdx)
+        {
+            if (nodoIdx == -1) return;
+            Inorder(ArbolMemoria[nodoIdx].Izquierdo);
+            Console.Write(ArbolMemoria[nodoIdx].Valor + " ");
+            Inorder(ArbolMemoria[nodoIdx].Derecho);
+        }
+
+        static void Preorder(int nodoIdx)
+        {
+            if (nodoIdx == -1) return;
+            Console.Write(ArbolMemoria[nodoIdx].Valor + " ");
+            Preorder(ArbolMemoria[nodoIdx].Izquierdo);
+            Preorder(ArbolMemoria[nodoIdx].Derecho);
+        }
+
+        static void Postorder(int nodoIdx)
+        {
+            if (nodoIdx == -1) return;
+            Postorder(ArbolMemoria[nodoIdx].Izquierdo);
+            Postorder(ArbolMemoria[nodoIdx].Derecho);
+            Console.Write(ArbolMemoria[nodoIdx].Valor + " ");
+        }
+
+        // --- UTILERÍAS ---
+
+        static int LeerEntero()
+        {
+            int num;
+            while (!int.TryParse(Console.ReadLine(), out num))
+            {
+                Console.Write("Error, ingresá un número válido: ");
+            }
+            return num;
+        }
+    }
+}
+
